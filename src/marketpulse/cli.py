@@ -31,6 +31,8 @@ def main() -> int:
         "--smoke", action="store_true", help="Collect one asset per market with small limits"
     )
     run.add_argument("--bundle", type=Path, help="Replay a previously scored private data bundle")
+    run.add_argument("--price-bars", type=Path, help="Permitted local hourly OHLCV export")
+    run.add_argument("--price-source", help="Name of the provider of the supplied price bars")
     options = parser.parse_args()
     if options.command == "doctor":
         print(json.dumps({"python": sys.version.split()[0], "exported_credentials": credentials()}))
@@ -47,6 +49,8 @@ def main() -> int:
         return 3 if evidence["blockers"] else 0
     if options.bundle and (options.mode != "replay" or options.as_of):
         parser.error("--bundle requires replay mode and contains its own as-of")
+    if options.mode == "replay" and (options.price_bars or options.price_source):
+        parser.error("Price input options apply to prices or live mode")
     if options.smoke and options.mode == "replay":
         parser.error("--smoke applies to prices or live collection")
     output = options.output or Path("artifacts") / options.mode
@@ -61,6 +65,8 @@ def main() -> int:
             as_of=pd.Timestamp(options.as_of) if options.as_of else None,
             bundle=options.bundle,
             smoke=options.smoke,
+            price_bars=options.price_bars,
+            price_source=options.price_source,
         )
     except (ValueError, TypeError, KeyError, OSError, yaml.YAMLError) as exc:
         print(f"Run failed ({type(exc).__name__}): {exc}", file=sys.stderr)

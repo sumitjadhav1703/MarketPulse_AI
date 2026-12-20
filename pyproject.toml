@@ -16,7 +16,6 @@ dependencies = [
     "pyyaml>=6,<7",
     "scikit-learn>=1.6,<2",
     "streamlit>=1.50,<2",
-    "yfinance>=0.2.66,<2",
 ]
 
 [project.optional-dependencies]

@@ -11,10 +11,10 @@ from uuid import uuid4
 
 import pandas as pd
 
-from marketpulse.config import SOCIAL_SOURCES, Config
+from marketpulse.config import SOCIAL_SOURCES, SOURCE_RESTRICTIONS, Config
 from marketpulse.features import build_features
 from marketpulse.fixtures import FIXTURE_AS_OF, synthetic_market
-from marketpulse.ingestion.collect import collect_events, collect_prices
+from marketpulse.ingestion.collect import collect_events, collect_prices, restricted_social_coverage
 from marketpulse.ingestion.prices import build_schedule
 from marketpulse.modeling import evaluate, forecast
 from marketpulse.modeling.comparison import compare_held_out
@@ -57,7 +57,6 @@ def _versions() -> dict[str, str]:
         "numpy",
         "pandas",
         "exchange-calendars",
-        "yfinance",
         "httpx",
         "scikit-learn",
         "streamlit",
@@ -95,6 +94,8 @@ def run_pipeline(
     as_of: pd.Timestamp | None = None,
     bundle: Path | None = None,
     smoke: bool = False,
+    price_bars: Path | None = None,
+    price_source: str | None = None,
 ) -> dict:
     snapshot = read_json(bundle) if bundle else None
     if snapshot is not None:
@@ -108,8 +109,24 @@ def run_pipeline(
     if as_of.tz is None or pd.isna(as_of):
         raise ValueError("Supply --as-of with an explicit UTC offset")
     as_of = as_of.tz_convert("UTC")
-    if mode == "live" and not all(credentials().values()):
-        raise ValueError("Live mode requires exported APIFY_API_TOKEN and EXA_API_KEY")
+    if mode in {"live", "prices"} and (price_bars is None or not (price_source or "").strip()):
+        raise ValueError(
+            "Supply --price-bars and --price-source for a permitted hourly OHLCV export."
+        )
+    if snapshot and snapshot.get("data_origin") != "synthetic":
+        price_source = snapshot.get("price_source")
+        if not price_source or any(row.get("provider") == "yahoo" for row in snapshot["bars"]):
+            raise ValueError(
+                "Earlier live bundle lacks a current permitted price input. Generate a new run."
+            )
+    if mode == "live":
+        required = ["EXA_API_KEY"]
+        if any(source not in SOURCE_RESTRICTIONS for source in config.actors):
+            required.append("APIFY_API_TOKEN")
+        available = credentials()
+        missing = [name for name in required if not available[name]]
+        if missing:
+            raise ValueError("Live mode requires exported " + ", ".join(missing))
     if mode != "replay" and as_of > pd.Timestamp.now(tz="UTC"):
         raise ValueError("Live observations require a current or historical as-of")
     output.mkdir(parents=True, exist_ok=False, mode=0o700)
@@ -131,12 +148,14 @@ def run_pipeline(
         "run_id": uuid4().hex,
         "mode": mode,
         "data_origin": data_origin,
+        "source_restrictions": SOURCE_RESTRICTIONS.copy(),
         "status": "incomplete",
         "as_of_utc": as_of.isoformat(),
         "window_start_utc": start.isoformat(),
         "started_at_utc": pd.Timestamp.now(tz="UTC"),
         "price_interval": config.price_interval,
-        "price_method": "60-minute decision bars from complete 15m inputs; short bars diagnostic only",
+        "price_method": "Session-aligned 60-minute decision bars; short bars diagnostic only",
+        "price_source": price_source,
         "config_sha256": fingerprint(asdict(config)),
         "config": asdict(config),
         "command": command,
@@ -192,7 +211,9 @@ def run_pipeline(
                 bars, events, coverage = synthetic_market(config, schedule[full], start, as_of)
                 provenance = []
         else:
-            bars, coverage = collect_prices(assets, schedule, price_start, as_of, cache, start)
+            bars, coverage = collect_prices(
+                price_bars, price_source, assets, schedule, as_of, start
+            )
             events, provenance = pd.DataFrame(columns=EVENT_COLUMNS), []
             if mode == "live":
                 events, social_quality, provenance = collect_events(
@@ -201,11 +222,22 @@ def run_pipeline(
                     start,
                     as_of,
                     cache,
-                    apify_token=os.environ["APIFY_API_TOKEN"],
+                    apify_token=os.environ.get("APIFY_API_TOKEN", ""),
                     exa_key=os.environ["EXA_API_KEY"],
                     smoke=smoke,
                 )
                 coverage.extend(social_quality)
+        if snapshot and data_origin != "synthetic":
+            # Historical bundles may predate the source access review.
+            allowed = set(config.actors).difference(SOURCE_RESTRICTIONS) | {"exa"}
+            events = events[events.source.isin(allowed)]
+            coverage = [row for row in coverage if row["source"] in allowed | {"prices"}]
+            provenance = [row for row in provenance if row["source"] in allowed]
+            for exchange, sources in SOCIAL_SOURCES.items():
+                market = tuple(asset for asset in assets if asset.exchange == exchange)
+                for source in sources:
+                    if source in SOURCE_RESTRICTIONS:
+                        coverage.extend(restricted_social_coverage(market, source))
         if not bars.empty:
             bars = bars[(bars.bar_start_utc >= price_start) & (bars.bar_end_utc <= as_of)]
         if not events.empty:
@@ -245,6 +277,7 @@ def run_pipeline(
             "data_origin": data_origin,
             "as_of_utc": as_of.isoformat(),
             "config_sha256": manifest["config_sha256"],
+            "price_source": price_source,
             "smoke": manifest["smoke"],
             "bars": _records(bars),
             "events": _records(scored),

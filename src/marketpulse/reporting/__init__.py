@@ -125,6 +125,12 @@ def comparison_display(frame: pd.DataFrame, exchange: str | None = None) -> pd.D
 def run_label(manifest: dict) -> str:
     if manifest.get("data_origin") == "synthetic":
         return "Synthetic replay · simulated data"
+    if manifest.get("mode") == "prices":
+        return "Price-only capture"
+    if "source_restrictions" not in manifest or not manifest.get("price_source"):
+        return "Earlier live capture · source authorization unverified"
+    if manifest["source_restrictions"]:
+        return "Live evaluation · restricted social sources excluded"
     if manifest.get("status") in {"complete", "completed"}:
         return "Live-source run · complete"
     return "Live-source run · incomplete coverage"

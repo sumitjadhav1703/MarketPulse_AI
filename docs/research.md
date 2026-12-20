@@ -1,5 +1,7 @@
 # Data feasibility and research
 
+The source and actor findings below document feasibility probes. The [source-access review](source_access.md) supersedes those probes for decisions about data use and release evidence.
+
 Checked December 20, 2026. The [original assignment](https://docs.google.com/document/d/1t-SSYC_thT-PEUYDyta4zqmuYTjk9kPlYmK5g4gYE2Y/edit) requires five assets and two listed social sources per exchange over ten days, Exa news, and held-out n+1 validation. It gives no bar interval. The duplicated Korean source list adds no market. The recruiter’s December 21 deadline governs.
 
 Public actor metadata, default-build OpenAPI schemas, provider documentation, and public Telegram previews were checked without credentials. The lead verified 15-minute Yahoo bars for one asset per market. No Apify runs or Exa requests were started during feasibility work. Actor output samples below come from published provider documentation.

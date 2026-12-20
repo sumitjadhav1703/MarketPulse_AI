@@ -91,7 +91,7 @@ def test_replay_emits_labeled_artifacts_and_bounded_forecasts(replay_run):
     assert 0 in daily["count"].values
     assert_frame_equal(
         daily.groupby(keys)[["count"]].sum(),
-        coverage.loc[coverage["source"] != "yahoo"].set_index(keys)[["count"]].sort_index(),
+        coverage.loc[coverage["source"] != "prices"].set_index(keys)[["count"]].sort_index(),
     )
 
 
@@ -148,8 +148,9 @@ def test_empty_scored_bundle_produces_price_only_coverage(replay_run, tmp_path):
     snapshot = json.loads((replay_run / "data_bundle.json").read_text())
     snapshot["events"] = []
     snapshot["data_origin"] = "live"
+    snapshot["price_source"] = "Controlled fixture export"
     snapshot["coverage"] = [
-        {**row, "status": "ok" if row["source"] == "yahoo" else "empty"}
+        {**row, "status": "ok" if row["source"] == "prices" else "empty"}
         for row in snapshot["coverage"]
     ]
     path = tmp_path / "empty-events.json"
@@ -169,3 +170,30 @@ def test_empty_scored_bundle_produces_price_only_coverage(replay_run, tmp_path):
     forecast = pd.read_csv(output / "forecasts.csv")
     assert (forecast["social_mentions"] == 0).all()
     assert forecast["social_sentiment"].isna().all()
+
+
+def test_historical_live_bundle_cannot_restore_restricted_social_inputs(replay_run, tmp_path):
+    from marketpulse.config import SOURCE_RESTRICTIONS
+
+    snapshot = json.loads((replay_run / "data_bundle.json").read_text())
+    snapshot["data_origin"] = "live"
+    snapshot["price_source"] = "Controlled fixture export"
+    snapshot["provenance"] = [
+        {"source": source, "run_id": "discarded-fixture"} for source in SOURCE_RESTRICTIONS
+    ]
+    path = tmp_path / "earlier-live.json"
+    path.write_text(json.dumps(snapshot))
+    output = tmp_path / "reviewed"
+    manifest = run_pipeline(
+        load_config(ROOT / "configs" / "pipeline.yaml"),
+        mode="replay",
+        output=output,
+        cache=tmp_path / "cache",
+        command=[],
+        bundle=path,
+    )
+    bundle = json.loads((output / "data_bundle.json").read_text())
+    assert bundle["events"] and {row["source"] for row in bundle["events"]} == {"exa"}
+    assert bundle["provenance"] == []
+    assert len([row for row in manifest["coverage"] if row["status"] == "restricted"]) == 20
+    assert manifest["status"] == "incomplete"

@@ -304,6 +304,14 @@ def main() -> None:
         return
 
     status = run_label(manifest)
+    if (
+        manifest.get("data_origin") == "live"
+        and manifest.get("mode") != "prices"
+        and ("source_restrictions" not in manifest or not manifest.get("price_source"))
+    ):
+        st.warning(status)
+        st.info("Generate a current live run to review forecasts and download outputs.")
+        return
     if manifest.get("data_origin") == "synthetic" or manifest.get("status") not in {
         "complete",
         "completed",
@@ -318,7 +326,10 @@ def main() -> None:
     )
 
     st.subheader("Asset ranking")
-    st.caption("Social mentions and sentiment summarize the 10-day collection window.")
+    if manifest.get("data_origin") == "live" and manifest.get("source_restrictions"):
+        st.caption("Social coverage is unavailable in this run. See Source coverage for details.")
+    else:
+        st.caption("Social mentions and sentiment summarize the 10-day collection window.")
     exchange_field, criterion_field = st.columns(2)
     exchange = exchange_field.selectbox("Exchange", ("HKEX", "KRX"))
     criterion = criterion_field.selectbox("Rank by", tuple(RANKS), format_func=RANKS.__getitem__)

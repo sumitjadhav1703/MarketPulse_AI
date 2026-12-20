@@ -27,3 +27,5 @@ The replay test removes both provider credentials from its process before runnin
 Three regressions found during QA now have passing tests. Naver error notices affect source coverage. A failed LIHKG detail request preserves usable search results. Synthetic data bundles round trip through the loader and keep their provenance.
 
 Authenticated provider checks and a live scoring run are separate from this suite. See the final review for verified source and submission status.
+
+The final source-access revision passed 66 tests. Added checks cover restricted sources, missing engagement, and validated market-data imports. The importer preserves ticker zeros, normalizes offsets, checks the exchange calendar, and rejects invalid or duplicate bars. Older live bundles without a permitted price input fail before the model runs.

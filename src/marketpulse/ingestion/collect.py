@@ -5,96 +5,98 @@ from datetime import timedelta
 from pathlib import Path
 
 import httpx
+import numpy as np
 import pandas as pd
 
-from marketpulse.config import SOCIAL_SOURCES, Asset, Config
+from marketpulse.config import SOCIAL_SOURCES, SOURCE_RESTRICTIONS, Asset, Config
 from marketpulse.ingestion.http import ProviderError
-from marketpulse.ingestion.prices import fetch_prices
 from marketpulse.ingestion.providers import Apify, normalize_news, search_news
 from marketpulse.ingestion.social import normalize_social
 from marketpulse.schemas import BAR_COLUMNS, EVENT_COLUMNS
-from marketpulse.storage import fingerprint, read_json, write_json
 
 
 def collect_prices(
+    path: Path,
+    provider: str,
     assets: tuple[Asset, ...],
     schedule: pd.DataFrame,
-    start: pd.Timestamp,
     as_of: pd.Timestamp,
-    cache: Path,
     window_start: pd.Timestamp,
 ) -> tuple[pd.DataFrame, list[dict]]:
-    frames, quality = [], []
-    rate_limited = False
-    for asset in assets:
-        if rate_limited:
-            quality.append(
-                {
-                    "exchange": asset.exchange,
-                    "ticker": asset.ticker,
-                    "source": "yahoo",
-                    "count": 0,
-                    "status": "error",
-                    "detail": "Skipped after provider rate limit",
-                }
-            )
-            continue
-        path = (
-            cache / "prices" / (fingerprint([asset.symbol, start, as_of, "yahoo15m-v1"]) + ".json")
+    """Import supplied session bars and check them against the exchange calendar."""
+    keys = ["exchange", "ticker", "currency"]
+    times = ["bar_start_utc", "bar_end_utc"]
+    values = ["open", "high", "low", "close", "volume"]
+    raw = pd.read_csv(path, dtype={"ticker": str, **dict.fromkeys(times, str)})
+    required = [*keys, *times, *values]
+    if not set(required).issubset(raw):
+        raise ValueError("Price CSV is missing quote columns. See the documented schema.")
+    raw = raw[required]
+    for col in times:
+        if not raw[col].str.contains(r"(?:Z|[+-]\d{2}:?\d{2})$", na=False).all():
+            raise ValueError("Price CSV timestamps need explicit UTC offsets.")
+        raw[col] = pd.to_datetime(raw[col], utc=True, format="ISO8601")
+    raw[values] = raw[values].apply(pd.to_numeric, errors="raise")
+    if (
+        not np.isfinite(raw[values]).all().all()
+        or raw[values[:-1]].le(0).any().any()
+        or raw.volume.lt(0).any()
+        or raw.low.gt(raw[["open", "close"]].min(axis=1)).any()
+        or raw.high.lt(raw[["open", "close"]].max(axis=1)).any()
+        or raw.duplicated([*keys[:2], "bar_start_utc"]).any()
+        or raw.bar_end_utc.le(raw.bar_start_utc).any()
+    ):
+        raise ValueError("Price CSV contains invalid or duplicate OHLCV bars.")
+    universe = pd.DataFrame(
+        [(asset.exchange, asset.ticker, asset.currency) for asset in assets], columns=keys
+    )
+    first_start = schedule.bar_start_utc.min()
+    bars = raw.loc[raw.bar_start_utc.ge(first_start) & raw.bar_end_utc.le(as_of)].merge(
+        universe, on=keys, validate="many_to_one"
+    )
+    if bars.empty:
+        raise ValueError(
+            "Price CSV contains no completed bars for the requested assets and window."
         )
-        try:
-            if path.is_file():
-                frame = pd.DataFrame(read_json(path), columns=BAR_COLUMNS)
-                for col in ("bar_start_utc", "bar_end_utc"):
-                    frame[col] = pd.to_datetime(frame[col], utc=True)
-            else:
-                frame = fetch_prices(asset, schedule, start, as_of)
-                if not frame.empty:
-                    write_json(path, frame.to_dict("records"))
-        except Exception as exc:  # noqa: BLE001 - vendor errors vary by downloader version.
-            rate_limited = type(exc).__name__ == "YFRateLimitError"
-            quality.append(
-                {
-                    "exchange": asset.exchange,
-                    "ticker": asset.ticker,
-                    "source": "yahoo",
-                    "count": 0,
-                    "status": "error",
-                    "detail": type(exc).__name__,
-                }
-            )
-            continue
-        if not frame.empty:
-            frames.append(frame)
-        expected = schedule[
-            (schedule.exchange == asset.exchange)
-            & (schedule.bar_end_utc > window_start)
-            & (schedule.bar_end_utc <= as_of)
+    aligned = bars.merge(
+        schedule,
+        on=["exchange", *times],
+        how="left",
+        validate="many_to_one",
+        indicator=True,
+    )
+    if aligned["_merge"].ne("both").any():
+        raise ValueError("Price CSV contains bars outside the expected exchange session schedule.")
+    bars = bars.assign(interval="1h", provider=provider, adjustment_policy="as_supplied")
+    quality = []
+    for asset in assets:
+        frame = bars.loc[bars.exchange.eq(asset.exchange) & bars.ticker.eq(asset.ticker)]
+        expected = schedule.loc[
+            schedule.exchange.eq(asset.exchange)
+            & schedule.bar_end_utc.gt(window_start)
+            & schedule.bar_end_utc.le(as_of)
         ]
         full = expected.bar_end_utc - expected.bar_start_utc == timedelta(hours=1)
-        expected_full, expected_short = expected[full], expected[~full]
-        observed = int(frame.bar_end_utc.isin(expected_full.bar_end_utc).sum())
-        short = int(frame.bar_end_utc.isin(expected_short.bar_end_utc).sum())
+        observed = int(frame.bar_end_utc.isin(expected.loc[full, "bar_end_utc"]).sum())
+        short = int(frame.bar_end_utc.isin(expected.loc[~full, "bar_end_utc"]).sum())
         quality.append(
             {
                 "exchange": asset.exchange,
                 "ticker": asset.ticker,
-                "source": "yahoo",
+                "source": "prices",
                 "count": observed,
-                "expected_bars": len(expected_full),
-                "missing_bars": len(expected_full) - observed,
+                "expected_bars": int(full.sum()),
+                "missing_bars": int(full.sum()) - observed,
                 "observed_short_bars": short,
-                "expected_short_bars": len(expected_short),
-                "missing_short_bars": len(expected_short) - short,
+                "expected_short_bars": int((~full).sum()),
+                "missing_short_bars": int((~full).sum()) - short,
                 "latest_bar_utc": frame.bar_end_utc.max() if len(frame) else None,
                 "status": "ok"
-                if observed and observed == len(expected_full)
+                if observed and observed == int(full.sum())
                 else ("partial" if observed else "empty"),
             }
         )
-    return pd.concat(frames, ignore_index=True) if frames else pd.DataFrame(
-        columns=BAR_COLUMNS
-    ), quality
+    return bars.loc[:, BAR_COLUMNS], quality
 
 
 def collect_events(
@@ -114,7 +116,7 @@ def collect_events(
         httpx.Client(
             base_url="https://api.apify.com",
             timeout=15,
-            headers={"Authorization": f"Bearer {apify_token}"},
+            headers={"Authorization": f"Bearer {apify_token}"} if apify_token else {},
         ) as social_client,
         httpx.Client(
             base_url="https://api.exa.ai", timeout=20, headers={"x-api-key": exa_key}
@@ -124,6 +126,9 @@ def collect_events(
         for exchange, sources in SOCIAL_SOURCES.items():
             market = tuple(asset for asset in assets if asset.exchange == exchange)
             for source in sources:
+                if source in SOURCE_RESTRICTIONS:
+                    quality.extend(restricted_social_coverage(market, source))
+                    continue
                 if source in {"lihkg", "naver"}:
                     for asset in market:
                         posts, runs, error = fetch_social(
@@ -168,6 +173,20 @@ def collect_events(
                 detail = str(exc) if isinstance(exc, ProviderError) else type(exc).__name__
                 quality.append(coverage_row(asset, "exa", [], {}, error=detail))
     return pd.DataFrame(rows, columns=EVENT_COLUMNS), quality, provenance
+
+
+def restricted_social_coverage(assets: tuple[Asset, ...], source: str) -> list[dict]:
+    return [
+        {
+            "exchange": asset.exchange,
+            "ticker": asset.ticker,
+            "source": source,
+            "count": 0,
+            "status": "restricted",
+            "detail": SOURCE_RESTRICTIONS[source],
+        }
+        for asset in assets
+    ]
 
 
 def fetch_social(

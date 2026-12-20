@@ -2,13 +2,14 @@
 
 import json
 import shutil
-import subprocess
 import sys
 from pathlib import Path
 
 import pandas as pd
 import pytest
 
+from marketpulse import readiness
+from marketpulse.cli import main
 from marketpulse.config import SOCIAL_SOURCES, load_config
 from marketpulse.pipeline import run_pipeline
 from marketpulse.readiness import check_run
@@ -70,12 +71,22 @@ def mocked_receipts(config, manifest):
 
 
 def mark_live_shaped(path, config, manifest):
-    manifest.update(mode="live", data_origin="live", status="complete", smoke=False)
+    manifest.update(
+        mode="live",
+        data_origin="live",
+        status="complete",
+        smoke=False,
+        price_source="Controlled fixture export",
+    )
     manifest["stages"].update(collection="complete", sentiment="complete")
     for row in manifest["coverage"]:
         row["status"] = "ok"
-        if row["source"] == "yahoo":
+        if row["source"] == "prices":
             row.update(expected_bars=row["count"], missing_bars=0)
+        elif row["source"] != "exa":
+            row.update(
+                missing_likes=0, missing_reposts=0, missing_views=0, missing_author_followers=0
+            )
     receipts = mocked_receipts(config, manifest)
     write_json(path / "manifest.json", manifest)
     write_json(path / "provenance.json", receipts)
@@ -90,7 +101,7 @@ def mark_live_shaped(path, config, manifest):
     write_json(path / "forecasts.json", records)
 
     bars = pd.read_csv(path / "bars.csv", dtype={"ticker": str})
-    bars["provider"] = "yahoo"
+    bars["provider"] = "prices"
     bars["adjustment_policy"] = "vendor_ohlc_no_dividend_adjustment"
     bars.to_csv(path / "bars.csv", index=False)
 
@@ -102,12 +113,18 @@ def mark_live_shaped(path, config, manifest):
 
 
 @pytest.fixture
-def mocked_live_evidence(replay_evidence, tmp_path):
+def live_shaped_evidence(replay_evidence, tmp_path):
     config, replay = replay_evidence
     output = tmp_path / "live-shaped-test-double"
     shutil.copytree(replay, output)
     mark_live_shaped(output, config, read_json(output / "manifest.json"))
     return config, output
+
+
+@pytest.fixture
+def mocked_live_evidence(live_shaped_evidence, monkeypatch):
+    monkeypatch.setattr(readiness, "SOURCE_RESTRICTIONS", {})
+    return live_shaped_evidence
 
 
 def test_live_shaped_gate_passes_local_checks_and_leaves_artifacts_untouched(mocked_live_evidence):
@@ -120,6 +137,16 @@ def test_live_shaped_gate_passes_local_checks_and_leaves_artifacts_untouched(moc
     assert {artifact.name: artifact.read_bytes() for artifact in output.iterdir()} == before
 
 
+def test_unapproved_provider_policy_blocks_live_shaped_evidence(live_shaped_evidence):
+    config, output = live_shaped_evidence
+    result = check_run(output, config)
+    assert any(
+        "authorization" in blocker.casefold()
+        and all(source in blocker.casefold() for source in ("lihkg", "naver", "telegram"))
+        for blocker in result["blockers"]
+    )
+
+
 def test_replay_and_complete_price_only_cannot_count_as_full_live(replay_evidence, tmp_path):
     config, replay = replay_evidence
     assert check_run(replay, config)["blockers"]
@@ -130,7 +157,7 @@ def test_replay_and_complete_price_only_cannot_count_as_full_live(replay_evidenc
     manifest["stages"] = {"collection": "complete"}
     manifest["artifacts"] = {name: f"{name}.csv" for name in ("coverage", "bars")}
     manifest["coverage"] = [
-        row | {"status": "ok"} for row in manifest["coverage"] if row["source"] == "yahoo"
+        row | {"status": "ok"} for row in manifest["coverage"] if row["source"] == "prices"
     ]
     shutil.copy(replay / "bars.csv", output / "bars.csv")
     pd.DataFrame(manifest["coverage"]).to_csv(output / "coverage.csv", index=False)
@@ -190,27 +217,36 @@ def test_zero_source_coverage_blocks_local_submission(mocked_live_evidence):
     assert any("coverage" in reason.casefold() for reason in result["blockers"])
 
 
-def test_readiness_cli_returns_json_and_distinct_exit_codes(replay_evidence, mocked_live_evidence):
+def test_unobserved_author_followers_block_despite_positive_source_counts(mocked_live_evidence):
+    config, output = mocked_live_evidence
+    manifest = read_json(output / "manifest.json")
+    for row in manifest["coverage"]:
+        if row["source"] not in {"exa", "prices"}:
+            assert row["count"] > 0
+            row["missing_author_followers"] = row["count"]
+    write_json(output / "manifest.json", manifest)
+    pd.DataFrame(manifest["coverage"]).to_csv(output / "coverage.csv", index=False)
+    assert any("author_followers" in reason for reason in check_run(output, config)["blockers"])
+
+
+def test_readiness_cli_returns_json_and_distinct_exit_codes(
+    replay_evidence, mocked_live_evidence, monkeypatch, capsys
+):
     for (_, output), expected_code in [(replay_evidence, 3), (mocked_live_evidence, 0)]:
-        invoked = subprocess.run(
+        monkeypatch.setattr(
+            sys,
+            "argv",
             [
-                sys.executable,
-                "-m",
-                "marketpulse.cli",
+                "marketpulse",
                 "verify-submission",
                 "--run",
                 str(output),
                 "--config",
                 str(CONFIG_PATH),
             ],
-            cwd=ROOT,
-            capture_output=True,
-            text=True,
-            check=False,
-            timeout=20,
         )
-        assert invoked.returncode == expected_code, invoked.stderr
-        result = json.loads(invoked.stdout)
+        assert main() == expected_code
+        result = json.loads(capsys.readouterr().out)
         assert bool(result["blockers"]) == (expected_code == 3)
         assert result["manual_checks"]
 

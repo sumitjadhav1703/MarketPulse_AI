@@ -1,24 +1,18 @@
-# Independent submission review
+# Submission readiness
 
-**Status: Live prototype verified. Full assessment coverage remains incomplete.** The live run completed forecasting and held-out evaluation. Three LIHKG checks remain unresolved. Confirm recruiter access to the private repository and agree on secure evaluator credentials before submitting.
+**Status: The software and synthetic replay are verified. The live assessment remains incomplete.** The current release excludes unapproved social and price sources. See [source access](source_access.md).
 
 | Requirement | Status | Evidence |
 | --- | --- | --- |
-| R1. Price pipeline | PASS | Ten live forecasts with current closes and future bar targets. |
-| R2. Public social coverage | PARTIAL | LIHKG had zero qualifying posts for Tencent and Alibaba. HSBC hit the collection limit. |
-| R3. Search inputs | PASS | Actor recipes used ticker, cashtag and multilingual alias queries or exact ticker boards with local matching. |
-| R4. Engagement metadata | PARTIAL | Raw engagement is nullable. Repost and author follower totals were unavailable from the sampled social sources. |
-| R5. Price and time alignment | PASS | All 330 eligible 60-minute price bars present. Yahoo omitted 30 short KRX session-end bars, which are separately audited. |
-| R6. Exa news | PASS | 110 accepted dated and scored links across all ten tickers, with ten request IDs. |
-| R7. Ticker outputs | PASS | Ten live predictions include the requested prices, direction, sentiment and support/resistance where available. Position is `NONE`. |
-| R8. Report | PASS | Live HTML and Streamlit dashboards show rankings, coverage and paired results. The live report identifies incomplete coverage. |
-| R9. Held-out experiment | PASS | Three expanding validation folds and one protected test. The final test matched 65 observations over two UTC dates. |
-| R10. Reproducible delivery | PARTIAL | The repository is private. Recruiter access, evaluator credentials and email delivery require coordination. |
+| R1. Next-bar forecast | Implemented and tested | Ten synthetic forecasts. New live evaluation requires an approved hourly price export. |
+| R2. Two social sources per asset | Blocked | Provider authorization or acceptable replacements remain unresolved. |
+| R3. Ticker, cashtag and keyword queries | Implemented | Query recipes and matching logic have offline tests. |
+| R4. Social fields and engagement | Blocked | The schema distinguishes unknowns and real zeroes. No cleared live social records are available. |
+| R5. UTC prices | Implemented | The importer validates supplied OHLCV and both exchange calendars. |
+| R6. Exa news | Verified live | 110 accepted dated articles across ten tickers. |
+| R7. Per-asset output | Verified on replay | Prices, direction, position, support and resistance are exported. |
+| R8. Visual rankings | Verified on replay | The dashboard and static report support the requested rankings. |
+| R9. Held-out experiment | Verified on replay | Matched timestamp groups, purged folds and protected final test. Authorized live price evidence remains pending. |
+| R10. Handoff | Applicant owned | Private repo, package and email draft are available. Recruiter access, credentials and email are separate. |
 
-## Reproducibility
-
-Run `marketpulse verify-submission --run artifacts/live` after an authorized full collection. It confirms the configuration, provider receipts, matched evaluation rows, chronology and paired summary. It exits 3 for this capture and names the three LIHKG gaps. The verifier checks local consistency. Provider-side records can authenticate the run.
-
-The final suite passed 54 tests. Tests cover clean replay, provider normalization and cost limits, purged timing, matched rows, submission gate rejection, and dashboard behavior. The model was verified using the pinned CPU checkpoint. The live [results](results.md) report the observed losses and sample size. The [earlier classifier audit](sentiment_audit.csv) remains illustrative.
-
-The repository and attachment exclude secret files, raw scraped data, original provider caches and raw Yahoo price histories. Source attribution and provider actor IDs are documented in [research](research.md).
+The repository and review archive exclude credential values, user-generated source text, original receipts and raw market histories. The earlier mixed-source and price-and-news archives are superseded by the current package.

@@ -289,3 +289,26 @@ def test_lihkg_keeps_successful_search_result_if_thread_expansion_fails():
     collect_social_rows(events, coverage, (TENCENT,), "lihkg", posts, runs, failed, START, AS_OF)
     assert len(events) == 1
     assert coverage[0]["status"] == "partial"
+
+
+def test_live_collection_skips_social_actors_without_source_permission(tmp_path, monkeypatch):
+    from marketpulse.ingestion import collect
+
+    config = load_config(Path(__file__).resolve().parents[1] / "configs" / "pipeline.yaml")
+
+    def open_restricted_actor(*_args, **_kwargs):
+        pytest.fail("Live collection attempted a restricted social actor.")
+
+    monkeypatch.setattr(collect.Apify, "run", open_restricted_actor)
+    monkeypatch.setattr(
+        collect,
+        "search_news",
+        lambda *_args: ([], {"request_id": "news-test", "collected_at": AS_OF}),
+    )
+    assets = (config.assets[0], config.assets[-1])
+    events, coverage, receipts = collect.collect_events(
+        config, assets, START, AS_OF, tmp_path, apify_token="", exa_key="fixture", smoke=True
+    )
+    assert events.empty and len(receipts) == 2
+    assert {row["source"] for row in receipts} == {"exa"}
+    assert len([row for row in coverage if row["status"] == "restricted"]) == 4

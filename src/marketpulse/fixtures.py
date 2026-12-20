@@ -112,7 +112,7 @@ def synthetic_market(
             {
                 "exchange": asset.exchange,
                 "ticker": asset.ticker,
-                "source": "yahoo",
+                "source": "prices",
                 "status": "synthetic",
                 "count": int((series.bar_end_utc > start).sum()),
             }

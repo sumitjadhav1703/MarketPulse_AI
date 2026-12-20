@@ -10,6 +10,13 @@ import yaml
 MARKETS = {"HKEX": ("XHKG", "Asia/Hong_Kong", "HKD"), "KRX": ("XKRX", "Asia/Seoul", "KRW")}
 SOCIAL_SOURCES = {"HKEX": ("lihkg", "telegram"), "KRX": ("naver", "telegram")}
 
+# Callers can test actor normalization offline. Live collection requires source authorization.
+SOURCE_RESTRICTIONS = {
+    "telegram": "Telegram restricts ML use of its content without applicable consent.",
+    "naver": "Naver Finance disallows generic crawlers. Provider authorization is undocumented.",
+    "lihkg": "LIHKG's collection terms could not be verified. Provider authorization is undocumented.",
+}
+
 
 @dataclass(frozen=True)
 class Asset:

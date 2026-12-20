@@ -1,5 +1,7 @@
 # Methodology
 
+Current live analysis requires a permitted price export and uses Exa news features. The [source-access review](source_access.md) explains why the social adapters are limited to offline verification.
+
 ## Collection and availability
 
 A run freezes one UTC as-of. The social and news window starts ten days earlier, inclusive, and excludes the as-of instant. The latest report ranks eligible social records across that full window. Queries use the configured exchange ticker, cashtag, vendor symbol and multilingual aliases. Dedicated Naver boards use exact KRX codes. Telegram retrieves bounded public channel samples and matches aliases locally. LIHKG searches for aliases, then retrieves bounded full threads. The same source post counts once per asset even when multiple queries found it. Source engagement fields stay nullable. Channel subscribers are separate from author followers.
@@ -8,9 +10,9 @@ The pipeline retains actual collection and reported publication times. The histo
 
 ## Prices and decisions
 
-`exchange_calendars` supplies HKEX (`XHKG`) and KRX (`XKRX`) sessions and HKEX lunch breaks. The vendor labels 15-minute data by bar start. Each aggregate requires positive and consistent OHLC, nonnegative volume, an expected exchange-matched timestamp, and all component bars. The vendor OHLC is requested without yfinance dividend adjustment. Historical vendor data may reflect retrospective split adjustments, corrections or delayed updates.
+`exchange_calendars` supplies HKEX (`XHKG`) and KRX (`XKRX`) sessions and HKEX lunch breaks. The price input requires positive and consistent OHLC, nonnegative volume, and timestamps matching the exchange schedule. Record the provider's adjustment policy with your export. Historical vendor data may reflect retrospective split adjustments, corrections or delayed updates.
 
-An eligible forecast bar spans exactly 60 minutes inside continuous trading. The pipeline excludes shorter bars from model decisions and records their separate coverage. This makes the forecast horizon consistent across exchanges. It skips the Hong Kong morning stub and the final 30-minute KRX interval. The KRX current price usually reflects 15:00 local time. The next eligible close can follow lunch, a weekend or a holiday. If an expected full-hour bar is missing, the prior row has no observed target. The model does not jump forward to the next later bar. For a stale forecast, the dashboard may report the last observed price and its timestamp while omitting the forecast.
+An eligible forecast bar spans exactly 60 minutes inside continuous trading. The pipeline excludes shorter bars from model decisions and records their separate coverage. This makes the forecast horizon consistent across exchanges. It skips the Hong Kong morning stub and the final 30-minute KRX interval. In a regular session the KRX last eligible close is 15:00 local time. The next eligible close can follow lunch, a weekend or a holiday. If an expected full-hour bar is missing, the prior row has no observed target. The model does not jump forward to the next later bar. For a stale forecast, the dashboard may report the last observed price and its timestamp while omitting the forecast.
 
 ## Sentiment and features
 

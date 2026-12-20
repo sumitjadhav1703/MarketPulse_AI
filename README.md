@@ -2,7 +2,7 @@
 
 MarketPulse compares price-only and sentiment-based forecasts for the next eligible one-hour bar across five Hong Kong and five South Korean stocks. The dashboard ranks the assets by ten-day social mentions, sentiment or predicted direction.
 
-**Readiness.** A real ten-asset run produced forecasts and held-out results. LIHKG returned no qualifying Tencent or Alibaba posts, and HSBC hit a collection cap. See the [live results](docs/results.md) and [readiness audit](docs/final_review.md). The offline demo uses synthetic data.
+**Readiness.** The Python pipeline and reviewer demo work offline. Authenticated Exa testing covered all ten assets. Live forecasting requires a permitted hourly price file, and the social sources remain disabled until authorization is established. Use the [source-access review](docs/source_access.md) and [readiness audit](docs/final_review.md). Earlier market-data reports are superseded.
 
 For a short reproduction and evidence walkthrough, see the [reviewer guide](docs/reviewer.md).
 
@@ -21,52 +21,41 @@ Open `artifacts/demo-run/report.html` for a static report. The dashboard reads l
 
 ```sh
 uv run --no-env-file marketpulse run --mode replay \
-  --bundle artifacts/demo-run/data_bundle.json --output artifacts/demo-runed
+  --bundle artifacts/demo-run/data_bundle.json --output artifacts/demo-replay
 ```
 
 The snapshot must match the configured universe and settings. This command uses neither provider credentials nor model downloads. Preserve the output directories if you want to compare manifests.
 
-## Collect real data
+## Run with a permitted price export
 
-The program reads provider keys from its process environment. Set `APIFY_API_TOKEN` and `EXA_API_KEY` through your shell's secret manager or trusted launcher. `.env.example` names the two settings. The CLI reads only its process environment. If you use a trusted local credential file, `uv run --env-file .env marketpulse doctor` loads it without displaying values. For live modeling, install the optional CPU inference dependencies. The first use downloads a pinned public checkpoint of about 600 MB including the tokenizer.
+Use a CSV your provider permits you to analyze. Include `exchange,ticker,currency,bar_start_utc,bar_end_utc,open,high,low,close,volume`. Preserve leading zeros and include explicit UTC offsets. Supply hourly session-aligned bars. The importer verifies timestamps, duplicates, OHLCV, and exchange-session boundaries. Try `--mode prices` with the same input options to validate the file before using Exa credits.
 
 ```sh
 uv sync --locked --extra live --python 3.12
-uv run --no-env-file marketpulse doctor
-uv run --no-env-file marketpulse run --mode prices --output artifacts/prices
-uv run --no-env-file marketpulse run --mode live --smoke --output artifacts/live-smoke
-uv run --no-env-file marketpulse run --mode live --output artifacts/live
-```
-
-The two live commands consume credits. Check the providers' usage and pricing before running them. Freeze a single UTC timestamp with `--as-of` and reuse it when retrying. The smoke command uses one asset per exchange and intentionally produces an incomplete manifest. The full run starts at most 17 Apify runs and 10 Exa searches. Apify uses a default cap of $0.25 per run where the provider enforces that setting. Exa charges separately for searches and optional highlights. Actor information and pricing references are in [Data feasibility](docs/research.md).
-
-- Set `--as-of 2026-12-20T09:00:00Z` to freeze a window explicitly. Yahoo's intraday data have a limited retention period. A past collection approximates historical availability using reported publication times.
-- Keep `data/cache` private. Reuse the same `--as-of` and cache, with a new output directory, to retrieve completed requests and resume recorded Apify runs. The program never automatically repeats a potentially billable POST after an ambiguous failure.
-- If a receipt says `submission_unconfirmed`, review the provider console for the original request or actor run. Preserve the receipt. Remove only that marker after confirming provider-side that no request was accepted and that a new request may be charged.
-- Exit codes are `0` for a completed requested stage or synthetic replay, `2` for failure, and `3` for an incomplete collection or evaluation. Check `manifest.json` and `coverage.csv` before interpreting a run.
-
-Inspect a full live run before submitting:
-
-```sh
+uv run --env-file .env marketpulse run --mode live \
+  --price-bars /path/to/permitted-hourly-bars.csv --price-source "your authorized provider" \
+  --output artifacts/live
 uv run --no-env-file marketpulse verify-submission --run artifacts/live
 ```
 
-The verifier checks local coverage, provider receipts, forecasts, and the held-out time split. It reports repository access and evaluator credential transfer as manual checks. `held_out_comparison.csv` shows paired MAE changes in basis points and the number of distinct evaluation days.
+Set `EXA_API_KEY` in your process environment or trusted local credential file. The first live analysis downloads the pinned CPU checkpoint and tokenizer. Exa retrieval can consume credits. Use `--as-of` to freeze the cutoff for reproducibility. Keep the supplied file, caches and private snapshots out of Git.
+
+Exit code `0` means the requested stage or synthetic demo completed. Exit code `2` means execution failed. Exit code `3` means the full assessment evidence is incomplete.
 
 ## Sources and horizon
 
-| Exchange | Public social sources | Price currency |
+| Exchange | Social candidates excluded from the live run | Price currency |
 | --- | --- | --- |
 | HKEX | LIHKG, Telegram | HKD |
 | KRX | Naver Finance discussion boards, Telegram | KRW |
 
-| Actor | ID | Build |
+| Candidate actor (live use disabled) | ID | Build |
 | --- | --- | --- |
 | LIHKG search and threads | `PJDFRxJdpPknN9nYn` | `1.0.21` |
 | Naver Finance stock discussions | `xXFbG2oX6UpaPtcTC` | `0.1.6` |
 | Telegram public channels | `F99J9K6iYnn7pifUx` | `0.5.2` |
 
-Exa supplies recent news. Yahoo Finance supplies 15-minute observations, which the pipeline aggregates inside exchange sessions. Model decisions use full 60-minute bars. Shorter session-end bars are audited separately. Yahoo omitted all 30 expected final KRX half-hours across the five tickers during the verified window. The current price refers to the latest eligible hourly close. The dashboard reports position as `NONE`.
+Exa supplies recent news. The price importer checks eligible 60-minute bars against both exchange calendars. The current price is the latest eligible hourly close. The dashboard reports position as `NONE`.
 
 See [Methodology](docs/methodology.md), [Data dictionary](docs/data_dictionary.md), [QA](docs/qa.md) and [Submission readiness](docs/final_review.md).
 

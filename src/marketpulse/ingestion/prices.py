@@ -1,4 +1,4 @@
-"""Session-aware price bars constructed from Yahoo Finance 15-minute observations."""
+"""Session schedules and aggregation for supplied 15-minute observations."""
 
 from datetime import timedelta
 
@@ -79,28 +79,8 @@ def aggregate_prices(
                 "low": part.low.min(),
                 "close": part.close.iloc[-1],
                 "volume": part.volume.sum(),
-                "provider": "yahoo",
-                "adjustment_policy": "vendor_ohlc_no_dividend_adjustment",
+                "provider": "supplied_15m",
+                "adjustment_policy": "as_supplied",
             }
         )
     return pd.DataFrame(bars, columns=BAR_COLUMNS)
-
-
-def fetch_prices(
-    asset: Asset, schedule: pd.DataFrame, start: pd.Timestamp, as_of: pd.Timestamp
-) -> pd.DataFrame:
-    import yfinance as yf
-
-    ticker = yf.Ticker(asset.symbol)
-    raw = ticker.history(
-        start=start.to_pydatetime(),
-        end=as_of.to_pydatetime(),
-        interval="15m",
-        auto_adjust=False,
-        actions=True,
-        timeout=12,
-        raise_errors=True,
-    )
-    if raw.empty or ticker.history_metadata.get("currency") != asset.currency:
-        raise ValueError("Missing prices or unexpected vendor currency")
-    return aggregate_prices(raw, schedule, asset, as_of)

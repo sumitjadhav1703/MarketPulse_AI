@@ -7,7 +7,7 @@ from pathlib import Path
 import numpy as np
 import pandas as pd
 
-from marketpulse.config import SOCIAL_SOURCES, Config
+from marketpulse.config import SOCIAL_SOURCES, SOURCE_RESTRICTIONS, Config
 from marketpulse.modeling.comparison import compare_held_out
 from marketpulse.storage import fingerprint, read_json
 
@@ -56,7 +56,7 @@ def check_run(path: Path, config: Config) -> dict[str, list[str]]:
         require(
             manifest.get("mode") == manifest.get("data_origin") == "live"
             and manifest.get("smoke") is False,
-            "Full live collection",
+            "Live run mode and scope",
             "Run a full live collection. Replay, price-only and smoke evidence cannot qualify.",
         )
         require(
@@ -73,6 +73,18 @@ def check_run(path: Path, config: Config) -> dict[str, list[str]]:
             "Configuration matches the run",
             "Configuration fingerprint differs from the run. Use its original config.",
         )
+        require(
+            isinstance(manifest.get("price_source"), str)
+            and bool(manifest["price_source"].strip()),
+            "A supplied price provider is recorded",
+            "No permitted price input is recorded for this run.",
+        )
+        if SOURCE_RESTRICTIONS:
+            blockers.append(
+                "No approved live use for configured social sources: "
+                + ", ".join(sorted(SOURCE_RESTRICTIONS))
+                + ". Establish provider authorization or replace these sources."
+            )
         missing = [
             name
             for name in _REQUIRED
@@ -94,7 +106,9 @@ def check_run(path: Path, config: Config) -> dict[str, list[str]]:
             for source in SOCIAL_SOURCES[exchange]
         }
         coverage_expected = social | {
-            (exchange, ticker, source) for exchange, ticker in assets for source in ("yahoo", "exa")
+            (exchange, ticker, source)
+            for exchange, ticker in assets
+            for source in ("prices", "exa")
         }
         keys = ["exchange", "ticker", "source"]
         coverage = _table(path / "coverage.csv").set_index(keys)
@@ -112,9 +126,21 @@ def check_run(path: Path, config: Config) -> dict[str, list[str]]:
                 else "."
             ),
         )
+        social_coverage = coverage.loc[coverage.index.isin(social)]
+        unavailable = [
+            field
+            for field in ("likes", "reposts", "views", "author_followers")
+            if f"missing_{field}" not in social_coverage
+            or not social_coverage["count"].gt(social_coverage[f"missing_{field}"]).any()
+        ]
+        require(
+            not unavailable,
+            "All requested engagement fields have observed social values",
+            "No observed social metadata for: " + ", ".join(unavailable) + ".",
+        )
         daily = _table(path / "daily_coverage.csv")
         daily_counts = daily.groupby(keys)["count"].sum().sort_index()
-        offer_counts = coverage[coverage.index.get_level_values("source") != "yahoo"]["count"]
+        offer_counts = coverage[coverage.index.get_level_values("source") != "prices"]["count"]
         expected_days = pd.date_range(start.floor("D"), as_of.floor("D"), freq="D")
         actual_days = _timestamps(daily.utc_day)
         require(
@@ -148,9 +174,14 @@ def check_run(path: Path, config: Config) -> dict[str, list[str]]:
             and pd.Timestamp(receipt.get("input", {}).get("endPublishedDate")) == as_of
         }
         require(
-            social <= social_receipts and assets <= news_receipts,
-            "Matching Apify run/dataset IDs and Exa request IDs are recorded",
-            "Apify or Exa provenance is missing for required assets or the query window.",
+            social <= social_receipts,
+            "Matching Apify run and dataset IDs are recorded",
+            "Apify provenance is missing for one or more required social asset/source pairs.",
+        )
+        require(
+            assets <= news_receipts,
+            "Exa request IDs are recorded for all assets and the query window",
+            "Exa provenance is missing for required assets or the query window.",
         )
         news = _table(path / "news.csv")
         published = _timestamps(news.published_at_utc)
