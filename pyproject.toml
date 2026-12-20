@@ -1,0 +1,39 @@
+[build-system]
+requires = ["hatchling==1.29.0"]
+build-backend = "hatchling.build"
+
+[project]
+name = "marketpulse"
+version = "0.1.0"
+description = "Multi-source sentiment and next-bar forecasting research pipeline"
+requires-python = ">=3.12,<3.13"
+dependencies = [
+    "exchange-calendars>=4.13,<5",
+    "httpx>=0.28,<0.29",
+    "numpy>=2.2,<3",
+    "pandas>=2.2,<3",
+    "plotly>=6,<7",
+    "pyyaml>=6,<7",
+    "scikit-learn>=1.6,<2",
+    "streamlit>=1.50,<2",
+    "yfinance>=0.2.66,<2",
+]
+
+[project.optional-dependencies]
+live = ["torch>=2.6,<3", "transformers>=4.55,<5", "sentencepiece>=0.2,<1"]
+
+[dependency-groups]
+dev = ["pytest>=8,<10", "ruff>=0.12,<1"]
+
+[project.scripts]
+marketpulse = "marketpulse.cli:main"
+
+[tool.hatch.build.targets.wheel]
+packages = ["src/marketpulse"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+
+[tool.ruff]
+line-length = 100
+target-version = "py312"

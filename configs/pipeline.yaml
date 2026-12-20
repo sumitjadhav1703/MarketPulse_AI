@@ -1,0 +1,14 @@
+assets_file: assets.yaml
+sources_file: sources.yaml
+price_interval: 1h
+social_days: 10
+price_days: 26
+social_limit: 150
+news_limit: 12
+actor_timeout_seconds: 210
+actor_max_usd: 0.25
+min_train_groups: 12
+threshold: 0.001
+seed: 42
+model_id: Horizon-Labs/multilingual-sentiment-small
+model_revision: "3144be6097c0028641c7a270dd3963fd0fd92794"

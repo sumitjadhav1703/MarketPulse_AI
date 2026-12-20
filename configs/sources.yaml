@@ -1,0 +1,11 @@
+actors:
+  lihkg: PJDFRxJdpPknN9nYn
+  telegram: F99J9K6iYnn7pifUx
+  naver: xXFbG2oX6UpaPtcTC
+actor_builds:
+  lihkg: "1.0.21"
+  telegram: "0.5.2"
+  naver: "0.1.6"
+channels:
+  HKEX: [StockIntelligence]
+  KRX: [wowtv_official, corevalue, stock_messenger]

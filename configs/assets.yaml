@@ -1,0 +1,11 @@
+assets:
+  - {exchange: HKEX, ticker: "0700", name: Tencent, symbol: "0700.HK", currency: HKD, aliases: [Tencent, 騰訊, 腾讯]}
+  - {exchange: HKEX, ticker: "9988", name: Alibaba, symbol: "9988.HK", currency: HKD, aliases: [Alibaba, 阿里巴巴]}
+  - {exchange: HKEX, ticker: "1810", name: Xiaomi, symbol: "1810.HK", currency: HKD, aliases: [Xiaomi, 小米]}
+  - {exchange: HKEX, ticker: "1211", name: BYD, symbol: "1211.HK", currency: HKD, aliases: [BYD, 比亞迪, 比亚迪]}
+  - {exchange: HKEX, ticker: "0005", name: HSBC, symbol: "0005.HK", currency: HKD, aliases: [HSBC, 滙豐, 匯豐, 汇丰]}
+  - {exchange: KRX, ticker: "005930", name: Samsung Electronics, symbol: "005930.KS", currency: KRW, aliases: [Samsung Electronics, 삼성전자]}
+  - {exchange: KRX, ticker: "000660", name: SK Hynix, symbol: "000660.KS", currency: KRW, aliases: [SK Hynix, SK하이닉스, 에스케이하이닉스]}
+  - {exchange: KRX, ticker: "005380", name: Hyundai Motor, symbol: "005380.KS", currency: KRW, aliases: [Hyundai Motor, 현대자동차, 현대차]}
+  - {exchange: KRX, ticker: "035420", name: NAVER, symbol: "035420.KS", currency: KRW, aliases: [NAVER, 네이버]}
+  - {exchange: KRX, ticker: "373220", name: LG Energy Solution, symbol: "373220.KS", currency: KRW, aliases: [LG Energy Solution, LG에너지솔루션, 엘지에너지솔루션]}

@@ -1,0 +1,51 @@
+"""Portable fields shared by ingestion, replay and the report."""
+
+BAR_COLUMNS = [
+    "exchange",
+    "ticker",
+    "currency",
+    "interval",
+    "bar_start_utc",
+    "bar_end_utc",
+    "open",
+    "high",
+    "low",
+    "close",
+    "volume",
+    "provider",
+    "adjustment_policy",
+]
+EVENT_COLUMNS = [
+    "exchange",
+    "ticker",
+    "source",
+    "source_record_id",
+    "url",
+    "canonical_url",
+    "title",
+    "text",
+    "published_at_utc",
+    "collected_at_utc",
+    "available_at_utc",
+    "language",
+    "likes",
+    "reposts",
+    "views",
+    "author_followers",
+    "channel_subscribers",
+    "missing_fields",
+    "query_alias",
+    "publisher",
+    "relevance",
+    "timestamp_quality",
+]
+
+SCORED_COLUMNS = [
+    "positive",
+    "neutral",
+    "negative",
+    "score",
+    "confidence",
+    "sentiment_model",
+    "sentiment_revision",
+]
