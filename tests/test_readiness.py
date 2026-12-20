@@ -213,3 +213,12 @@ def test_readiness_cli_returns_json_and_distinct_exit_codes(replay_evidence, moc
         result = json.loads(invoked.stdout)
         assert bool(result["blockers"]) == (expected_code == 3)
         assert result["manual_checks"]
+
+
+def test_tampered_paired_summary_blocks_local_submission(mocked_live_evidence):
+    config, output = mocked_live_evidence
+    path = output / "held_out_comparison.csv"
+    rows = pd.read_csv(path)
+    rows.loc[0, "mae_delta_bps"] += 1
+    rows.to_csv(path, index=False)
+    assert any("Paired comparison" in reason for reason in check_run(output, config)["blockers"])

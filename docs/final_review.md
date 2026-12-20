@@ -19,6 +19,6 @@
 
 Run `marketpulse verify-submission --run artifacts/live` after an authorized full collection. It confirms the configuration, provider receipts, matched evaluation rows, chronology and paired summary. It exits 3 for this capture and names the three LIHKG gaps. The verifier checks local consistency. Provider-side records can authenticate the run.
 
-The tests cover clean replay, provider normalization and cost limits, purged timing, matched rows, submission gate rejection, and dashboard behavior. The model was verified using the pinned CPU checkpoint. The live [results](results.md) report the observed losses and sample size. The [earlier classifier audit](sentiment_audit.csv) remains illustrative.
+The final suite passed 54 tests. Tests cover clean replay, provider normalization and cost limits, purged timing, matched rows, submission gate rejection, and dashboard behavior. The model was verified using the pinned CPU checkpoint. The live [results](results.md) report the observed losses and sample size. The [earlier classifier audit](sentiment_audit.csv) remains illustrative.
 
 The repository and attachment exclude secret files, raw scraped data, original provider caches and raw Yahoo price histories. Source attribution and provider actor IDs are documented in [research](research.md).
