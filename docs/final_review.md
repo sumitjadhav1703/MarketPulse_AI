@@ -13,6 +13,6 @@
 | R7. Per-asset output | Verified on replay | Prices, direction, position, support and resistance are exported. |
 | R8. Visual rankings | Verified on replay | The dashboard and static report support the requested rankings. |
 | R9. Held-out experiment | Verified on replay | Matched timestamp groups, purged folds and protected final test. Authorized live price evidence remains pending. |
-| R10. Handoff | Applicant owned | Private repo, package and email draft are available. Recruiter access, credentials and email are separate. |
+| R10. Handoff | Applicant owned | Public repo, package and email draft are available. Evaluator credentials and email are separate. |
 
 The repository and review archive exclude credential values, user-generated source text, original receipts and raw market histories. The earlier mixed-source and price-and-news archives are superseded by the current package.
